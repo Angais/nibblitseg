@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nibblitseg"
+version = "1.0.0"
+description = "Text-prompted part segmentation for 32x32 pixel art"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+    "torch>=2.1",
+    "transformers>=4.40",
+    "sentencepiece",
+    "safetensors",
+    "huggingface_hub",
+    "numpy",
+    "pillow",
+]
+
+[project.urls]
+Homepage = "https://angais.github.io/nibblitseg/"
+Model = "https://huggingface.co/Angais/NibblitSeg-v1"
+
+[project.scripts]
+nibblitseg = "nibblitseg.__main__:main"
+
+[tool.setuptools]
+packages = ["nibblitseg"]

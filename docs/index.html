@@ -1,0 +1,510 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NibblitSeg v1</title>
+<meta name="description" content="Text-prompted part segmentation for 32×32 pixel art. Name the parts, it labels every pixel.">
+<meta property="og:title" content="NibblitSeg v1">
+<meta property="og:description" content="Text-prompted part segmentation for 32×32 pixel art.">
+<meta property="og:image" content="https://angais.github.io/nibblitseg/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="color-scheme" content="dark">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #09090b;
+    --card: #101013;
+    --card-edge: #1e1e24;
+    --field: #141418;
+    --field-edge: #2c2c34;
+    --fg: #f2f2f4;
+    --muted: #7c7c86;
+    --faint: #40404a;
+    --ok: #7ae0ac;
+    --p0: #ff6a5a; --p1: #4cc8f0; --p2: #ffc856;
+    --sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+    --mono: "Geist Mono", ui-monospace, "Cascadia Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg); font: 400 17px/1.6 var(--sans);
+    background-image: radial-gradient(#18181d 1px, transparent 1.2px); background-size: 40px 40px; background-position: 20px 20px;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: inherit; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+  nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 22px 0; }
+  nav .brand { font-weight: 600; letter-spacing: -0.01em; text-decoration: none; }
+  nav .brand span { color: var(--muted); }
+  nav .links { display: flex; gap: 22px; font-size: 15px; color: var(--muted); flex-wrap: wrap; justify-content: flex-end; }
+  nav .links a { text-decoration: none; }
+  nav .links a:hover { color: var(--fg); }
+
+  header.hero { padding: 72px 0 40px; }
+  h1 { font-size: clamp(56px, 10vw, 112px); line-height: 0.95; letter-spacing: -0.035em; font-weight: 600; margin: 0; }
+  h1 span { color: var(--muted); }
+  .lead { font-size: clamp(20px, 2.6vw, 26px); font-weight: 300; color: var(--muted); margin: 22px 0 0; max-width: 720px; line-height: 1.4; }
+  .lead b { color: var(--fg); font-weight: 400; }
+  .ctas { display: flex; gap: 12px; margin-top: 34px; flex-wrap: wrap; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 10px; height: 46px; padding: 0 20px; border-radius: 23px;
+    border: 1px solid var(--field-edge); background: var(--field); text-decoration: none; font-size: 15px; font-weight: 500;
+    transition: border-color .2s, background .2s;
+  }
+  .btn:hover { border-color: #4a4a56; background: #1a1a1f; }
+  .btn.primary { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+  .btn.primary:hover { background: #fff; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
+
+  .video { margin: 56px 0 0; border-radius: 22px; overflow: hidden; border: 1px solid var(--card-edge); background: #000; aspect-ratio: 16/9; }
+  .video video { width: 100%; height: 100%; display: block; }
+
+  section { padding: 96px 0 0; }
+  .eyebrow { font: 400 13px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 0 0 14px; }
+  h2 { font-size: clamp(32px, 4.6vw, 48px); line-height: 1.05; letter-spacing: -0.025em; font-weight: 600; margin: 0; }
+  .sub { color: var(--muted); font-size: 19px; margin: 12px 0 0; max-width: 760px; }
+
+  .card { background: var(--card); border: 1px solid var(--card-edge); border-radius: 20px; }
+  canvas.px { image-rendering: pixelated; image-rendering: crisp-edges; display: block; width: 100%; height: auto; aspect-ratio: 1; }
+
+  /* explorer */
+  .explorer { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; margin-top: 40px; }
+  .stage { padding: 28px; position: relative; }
+  .stage canvas { max-width: 460px; margin: 0 auto; }
+  .seg-toggle { position: absolute; top: 18px; right: 18px; display: flex; background: var(--field); border: 1px solid var(--field-edge); border-radius: 18px; padding: 3px; }
+  .seg-toggle button { font: 500 13px var(--sans); color: var(--muted); background: none; border: 0; padding: 6px 14px; border-radius: 14px; cursor: pointer; }
+  .seg-toggle button[aria-pressed="true"] { background: #26262d; color: var(--fg); }
+  .side { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+  .side .meta { padding: 26px 28px; }
+  .side h3 { margin: 0; font-size: 26px; font-weight: 500; letter-spacing: -0.01em; }
+  .side .stat { font: 400 14px var(--mono); color: var(--muted); margin-top: 6px; }
+  .side .stat b { color: var(--ok); font-weight: 400; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 9px; height: 36px; padding: 0 14px 0 13px; border-radius: 18px;
+    background: var(--field); border: 1px solid var(--field-edge); font: 400 14px var(--mono); color: var(--fg); cursor: default;
+    transition: border-color .15s, background .15s;
+  }
+  .chip:hover, .chip.on { border-color: #55555f; background: #1b1b21; }
+  .chip small { color: var(--muted); font-size: 12px; }
+  .hint { font-size: 14px; color: var(--muted); margin-top: 16px; }
+  .thumbs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .thumb { padding: 10px; border-radius: 16px; background: var(--card); border: 1px solid var(--card-edge); cursor: pointer; transition: border-color .15s; }
+  .thumb:hover { border-color: #3a3a44; }
+  .thumb[aria-pressed="true"] { border-color: #6a6a76; }
+
+  /* capability cards */
+  .caps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin-top: 40px; }
+  .cap { padding: 28px; display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+  .cap h3 { margin: 0; font-size: 24px; font-weight: 500; letter-spacing: -0.01em; }
+  .cap p { margin: 0; color: var(--muted); font-size: 16px; }
+  .row { display: grid; gap: 14px; }
+  .row.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tile { background: #0c0c0f; border: 1px solid var(--card-edge); border-radius: 14px; padding: 10px; min-width: 0; }
+  .tile .lbl { font: 400 13px var(--mono); color: var(--muted); margin-top: 8px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile .lbl b { color: var(--fg); font-weight: 400; }
+  .tile .lbl .hit { color: var(--p0); }
+  .clockbox { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: center; }
+  .readout { font: 300 clamp(56px, 7vw, 84px)/1 var(--sans); letter-spacing: -0.03em; }
+  .readlines { font: 400 14px var(--mono); color: var(--muted); display: grid; gap: 6px; margin-bottom: 14px; }
+  .readlines span { display: flex; align-items: center; gap: 8px; }
+  .truth { font: 400 13px var(--mono); color: var(--ok); margin-top: 10px; }
+
+  /* code */
+  .codegrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; margin-top: 40px; }
+  .code { position: relative; }
+  .code .bar { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px 0 22px; font: 400 13px var(--mono); color: var(--muted); }
+  .copy { font: 500 12px var(--sans); color: var(--muted); background: var(--field); border: 1px solid var(--field-edge); border-radius: 12px; padding: 5px 12px; cursor: pointer; }
+  .copy:hover { color: var(--fg); }
+  pre { margin: 0; padding: 14px 22px 22px; overflow-x: auto; font: 400 14.5px/1.7 var(--mono); color: #d8d8de; }
+  pre .c { color: #5f5f6a; }
+  pre .s { color: #ffc856; }
+  pre .k { color: #4cc8f0; }
+  pre .o { color: #7ae0ac; }
+
+  /* results */
+  .nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin-top: 44px; }
+  .num { padding: 26px 28px; }
+  .num .v { font: 300 clamp(44px, 6vw, 68px)/1 var(--sans); letter-spacing: -0.03em; }
+  .num .l { color: var(--muted); margin-top: 10px; font-size: 16px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 24px; font-size: 16px; }
+  th, td { text-align: left; padding: 14px 22px; border-bottom: 1px solid var(--card-edge); }
+  th { font: 400 13px var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+  td.n { font-family: var(--mono); text-align: right; white-space: nowrap; }
+  th.n { text-align: right; }
+  tr:last-child td { border-bottom: 0; }
+  .tablecard { overflow-x: auto; margin-top: 24px; }
+  .tablecard table { margin: 0; }
+  .note { color: var(--muted); font-size: 15px; margin-top: 16px; }
+
+  .lims { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 36px; }
+  .lim { padding: 22px 24px; }
+  .lim h4 { margin: 0 0 6px; font-size: 17px; font-weight: 500; }
+  .lim p { margin: 0; color: var(--muted); font-size: 15px; }
+
+  .arch { margin-top: 28px; padding: 26px 28px; }
+  .arch ul { margin: 0; padding-left: 20px; color: var(--muted); }
+  .arch li { margin: 6px 0; }
+  .arch li b { color: var(--fg); font-weight: 500; }
+
+  footer { padding: 110px 0 56px; color: var(--faint); font: 400 13px/1.8 var(--mono); }
+  footer a { color: var(--muted); }
+
+  @media (max-width: 860px) {
+    .explorer, .caps, .lims { grid-template-columns: minmax(0, 1fr); }
+    .nums { grid-template-columns: minmax(0, 1fr); }
+    header.hero { padding-top: 40px; }
+    section { padding-top: 72px; }
+  }
+  @media (max-width: 520px) {
+    .wrap { padding: 0 16px; }
+    nav .links { gap: 14px; font-size: 14px; }
+    nav .links .opt { display: none; }
+    .stage, .cap, .side .meta { padding: 18px; }
+    .thumbs { gap: 8px; }
+    .clockbox { grid-template-columns: minmax(0, 1fr); }
+    th, td { padding: 12px 14px; }
+    .tile { padding: 6px; }
+    .tile .lbl { font-size: 10.5px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <a class="brand" href="#">NibblitSeg <span>v1</span></a>
+    <div class="links">
+      <a class="opt" href="#explore">Explore</a>
+      <a href="#quickstart">Quickstart</a>
+      <a class="opt" href="#results">Results</a>
+      <a href="https://github.com/Angais/nibblitseg">GitHub</a>
+      <a href="https://huggingface.co/Angais/NibblitSeg-v1">Hugging Face</a>
+    </div>
+  </nav>
+
+  <header class="hero">
+    <h1>NibblitSeg <span>v1</span></h1>
+    <p class="lead">Text-prompted part segmentation for 32×32 pixel art. <b>Name the parts, and it labels every pixel.</b> 20M parameters, one forward pass, runs on a laptop GPU or a CPU.</p>
+    <div class="ctas">
+      <a class="btn primary" href="#quickstart">Get started</a>
+      <a class="btn" href="https://huggingface.co/Angais/NibblitSeg-v1">Weights on Hugging Face</a>
+      <a class="btn" href="https://github.com/Angais/nibblitseg">Code on GitHub</a>
+    </div>
+    <div class="video"><video controls preload="metadata" playsinline poster="assets/poster.jpg" src="assets/nibblitseg_v1.mp4"></video></div>
+  </header>
+
+  <section id="explore">
+    <p class="eyebrow">Explore</p>
+    <h2>Name the parts. It finds them.</h2>
+    <p class="sub">Real outputs on held-out exam sprites the model never saw in training, scored against ground truth. Hover a part to isolate it.</p>
+    <div class="explorer">
+      <div class="card stage">
+        <div class="seg-toggle" role="group" aria-label="View">
+          <button type="button" data-view="orig" aria-pressed="false">Sprite</button>
+          <button type="button" data-view="parts" aria-pressed="true">Parts</button>
+        </div>
+        <canvas class="px" id="big" width="32" height="32" aria-label="Selected sprite"></canvas>
+      </div>
+      <div class="side">
+        <div class="card meta">
+          <h3 id="subj"></h3>
+          <div class="stat" id="stat"></div>
+          <div class="chips" id="chips"></div>
+          <div class="hint">Prompt = these part names, no subject hint.</div>
+        </div>
+        <div class="thumbs" id="thumbs"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="capabilities">
+    <p class="eyebrow">Capabilities</p>
+    <h2>What it can do</h2>
+    <div class="caps">
+      <div class="card cap">
+        <h3>Split a sprite into layers</h3>
+        <p>List every part and each opaque pixel goes to exactly one of them.</p>
+        <div class="row three" id="layers"></div>
+      </div>
+      <div class="card cap">
+        <h3>Ask for just one part</h3>
+        <p>Everything else stays "other". Parts that aren't there come back empty.</p>
+        <div class="row three" id="single"></div>
+      </div>
+      <div class="card cap">
+        <h3>Tell identical copies apart</h3>
+        <p>Prompt <code>ladybug 1</code>, <code>ladybug 2</code>, … and every copy gets its own mask.</p>
+        <div class="row three" id="inst"></div>
+      </div>
+      <div class="card cap">
+        <h3>Read a clock</h3>
+        <p>Segment the hands, measure their angles. 334 of 336 held-out clocks read exactly.</p>
+        <div class="clockbox">
+          <div class="tile"><canvas class="px" id="clock" width="320" height="320" aria-label="Clock with segmented hands"></canvas></div>
+          <div>
+            <div class="readlines" id="readlines"></div>
+            <div class="readout" id="readout"></div>
+            <div class="truth" id="truth"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="quickstart">
+    <p class="eyebrow">Quickstart</p>
+    <h2>Run it in three lines</h2>
+    <p class="sub">Weights download from Hugging Face on first use. CUDA is used when available, otherwise CPU.</p>
+    <div class="codegrid">
+      <div class="card code">
+        <div class="bar"><span>install</span><button class="copy" type="button">Copy</button></div>
+<pre>pip install git+https://github.com/Angais/nibblitseg</pre>
+      </div>
+      <div class="card code">
+        <div class="bar"><span>python</span><button class="copy" type="button">Copy</button></div>
+<pre><span class="k">from</span> nibblitseg <span class="k">import</span> NibblitSeg, colorize
+
+seg = NibblitSeg.from_pretrained()   <span class="c"># Angais/NibblitSeg-v1</span>
+
+<span class="c"># name every part: each opaque pixel goes to one of them</span>
+out = seg.segment(<span class="s">"padlock.png"</span>, [<span class="s">"shackle"</span>, <span class="s">"body"</span>, <span class="s">"keyhole"</span>], force_assign_foreground=<span class="k">True</span>)
+<span class="k">print</span>(out[<span class="s">"pixel_counts"</span>])        <span class="c"># {'shackle': 146, 'body': 319, 'keyhole': 22}</span>
+colorize(<span class="s">"padlock.png"</span>, out[<span class="s">"part_map"</span>]).save(<span class="s">"padlock_parts.png"</span>)
+
+<span class="c"># ask for one part; absent parts come back empty</span>
+seg.segment(<span class="s">"sign.png"</span>, [<span class="s">"text"</span>])[<span class="s">"pixel_counts"</span>]            <span class="c"># {'text': 55}</span>
+seg.segment(<span class="s">"jack_o_lantern.png"</span>, [<span class="s">"sword"</span>])[<span class="s">"pixel_counts"</span>]  <span class="c"># {'sword': 0}</span></pre>
+      </div>
+      <div class="card code">
+        <div class="bar"><span>command line</span><button class="copy" type="button">Copy</button></div>
+<pre>nibblitseg examples/sprites/christmas_tree.png --parts star branches ornaments trunk --all --out tree.png</pre>
+      </div>
+      <div class="card code">
+        <div class="bar"><span>result dict</span></div>
+<pre><span class="o">part_map</span>      (H, W) int32   0 = other / background, 1..K = index into parts
+<span class="o">masks</span>         {part: (H, W) bool}
+<span class="o">pixel_counts</span>  {part: int}
+<span class="o">probs</span>         (K+1, H, W) float32 softmax</pre>
+      </div>
+    </div>
+    <p class="note">More in <a href="https://github.com/Angais/nibblitseg/tree/main/examples">examples/</a>: <code>quickstart.py</code> and <code>read_clock.py</code>, with the sprites shown on this page.</p>
+  </section>
+
+  <section id="results">
+    <p class="eyebrow">Results</p>
+    <h2>Held-out exam</h2>
+    <p class="sub">6,509 exam sprites never seen in training. Full partition with no subject hint: the model gets the list of part names and must label every pixel.</p>
+    <div class="nums">
+      <div class="card num"><div class="v">89.6%</div><div class="l">pixel accuracy</div></div>
+      <div class="card num"><div class="v">84.6</div><div class="l">mean IoU</div></div>
+      <div class="card num"><div class="v">94.3%</div><div class="l">absent parts return exactly 0 px</div></div>
+    </div>
+    <div class="card tablecard">
+      <table>
+        <thead><tr><th>Exam group</th><th class="n">Sprites</th><th class="n">Pixel acc.</th><th class="n">mIoU</th></tr></thead>
+        <tbody>
+          <tr><td>Text on signs, labels, screens</td><td class="n">1,308</td><td class="n">99.4%</td><td class="n">98.8</td></tr>
+          <tr><td>Clocks</td><td class="n">336</td><td class="n">97.3%</td><td class="n">94.7</td></tr>
+          <tr><td>Groups of identical copies</td><td class="n">1,275</td><td class="n">94.7%</td><td class="n">93.9</td></tr>
+          <tr><td>Two objects in a spatial relation</td><td class="n">984</td><td class="n">91.7%</td><td class="n">89.8</td></tr>
+          <tr><td>New combinations of known objects</td><td class="n">800</td><td class="n">86.7%</td><td class="n">76.7</td></tr>
+          <tr><td>Objects from programs never seen in training</td><td class="n">1,816</td><td class="n">77.7%</td><td class="n">66.3</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="card tablecard">
+      <table>
+        <thead><tr><th>Other settings</th><th class="n">Score</th></tr></thead>
+        <tbody>
+          <tr><td>Single-part query (one name, no subject)</td><td class="n">80.2 IoU</td></tr>
+          <tr><td>With a subject hint</td><td class="n">89.5% acc.</td></tr>
+          <tr><td>Simulated generator noise (σ = 5/255)</td><td class="n">90.9% acc.</td></tr>
+          <tr><td>Opaque background instead of transparency</td><td class="n">95.4% canvas acc.</td></tr>
+          <tr><td>Absent-part false-positive pixels</td><td class="n">1.2%</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">Group rows are per-sprite averages from a re-run of the exam (6,519 sprites with ≥ 2 parts); headline numbers are from the official evaluation. Clock reading uses a small angle-measuring script on top of the masks.</p>
+  </section>
+
+  <section id="limits">
+    <p class="eyebrow">Limitations</p>
+    <h2>Know before you use it</h2>
+    <div class="lims">
+      <div class="card lim"><h4>Built for 32×32</h4><p>The network is resolution-agnostic, but it was trained and evaluated on 32×32 sprites only.</p></div>
+      <div class="card lim"><h4>New object types are harder</h4><p>On objects from programs it never saw, pixel accuracy drops to 77.7%. Part boundaries on complex sprites can be rough.</p></div>
+      <div class="card lim"><h4>It doesn't count by itself</h4><p>It separates copies when you name them (<code>ladybug 1…N</code>). Over-asking (<code>ladybug 1…12</code>) and counting non-empty masks is only 22% exact.</p></div>
+      <div class="card lim"><h4>Close words can bleed</h4><p>A name that resembles a real part can grab it: asking a tree for "wings" returns its leaves. Opaque drop shadows on outside tilesets get labelled as parts unless removed.</p></div>
+    </div>
+    <div class="card arch">
+      <ul>
+        <li><b>Network</b> 20.05M params: 18-channel pixel-art stem (RGBA, neighbour differences, coordinates), 3-scale conv U-Net, 4 RoPE transformer blocks, 3-layer query decoder, full-resolution mask head.</li>
+        <li><b>Text</b> part names embedded by the frozen SigLIP text tower (<code>google/siglip-base-patch16-224</code>), downloaded on first use.</li>
+        <li><b>Training</b> Nibblit's procedurally rendered sprites with per-pixel part labels; best checkpoint at epoch 10.</li>
+      </ul>
+    </div>
+  </section>
+
+  <footer>
+    NibblitSeg v1 · <a href="https://github.com/Angais/nibblitseg">GitHub</a> · <a href="https://huggingface.co/Angais/NibblitSeg-v1">Hugging Face</a><br>
+    Exam sprites from the Nibblit held-out test set. Potion: Dungeon Crawl Stone Soup tiles (CC0), drop shadow removed.
+  </footer>
+</div>
+
+<script src="assets/demo.js"></script>
+<script>
+(() => {
+  const D = window.DEMO;
+  const PAL = [[255,106,90],[76,200,240],[255,200,86],[122,224,172],[176,148,255],[255,145,190],[190,230,90],[60,200,190],[255,150,60],[130,160,255],[240,120,140],[220,200,160]];
+  const BG = [9, 9, 11];
+  const col = k => `rgb(${PAL[(k - 1) % PAL.length].join(",")})`;
+  const dec = s => Uint8Array.from(s, ch => parseInt(ch, 36));
+
+  // Load each sprite once into raw RGBA pixels.
+  const pix = {};
+  const loadPixels = src => pix[src] || (pix[src] = new Promise(res => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement("canvas"); c.width = c.height = 32;
+      const g = c.getContext("2d"); g.drawImage(img, 0, 0);
+      res(g.getImageData(0, 0, 32, 32).data);
+    };
+    img.src = src;
+  }));
+
+  // mode: "orig" | "parts" | {only: k} (isolate one part) | {mask: Uint8Array} (single query highlight)
+  function paint(canvas, data, map, mode) {
+    const g = canvas.getContext("2d");
+    const out = g.createImageData(32, 32);
+    for (let i = 0; i < 1024; i++) {
+      const r = data[i * 4], gg = data[i * 4 + 1], b = data[i * 4 + 2], a = data[i * 4 + 3];
+      const lum = (0.299 * r + 0.587 * gg + 0.114 * b) / 255;
+      let o = [r, gg, b];
+      const k = map ? map[i] : 0;
+      if (mode === "parts" && k > 0) {
+        o = PAL[(k - 1) % PAL.length].map(v => Math.min(255, v * (0.5 + 0.62 * lum)));
+      } else if (mode && mode.only !== undefined) {
+        o = k === mode.only ? PAL[(k - 1) % PAL.length].map(v => Math.min(255, v * (0.5 + 0.62 * lum)))
+                            : BG.map(v => v + lum * 46);
+      } else if (mode && mode.mask) {
+        o = mode.mask[i] ? PAL[0].map(v => Math.min(255, v * (0.55 + 0.6 * lum))) : BG.map(v => v + lum * 46 * (mode.dim ?? 1));
+        if (!mode.mask[i] && mode.dim === 0) o = [r * 0.45 + BG[0] * 0.55, gg * 0.45 + BG[1] * 0.55, b * 0.45 + BG[2] * 0.55];
+      }
+      out.data.set([o[0], o[1], o[2], a], i * 4);
+    }
+    g.putImageData(out, 0, 0);
+  }
+
+  // ---------- explorer ----------
+  const big = document.getElementById("big");
+  const chips = document.getElementById("chips");
+  let cur = 0, view = "parts";
+  const draw = async (only) => {
+    const it = D.grid[cur];
+    paint(big, await loadPixels(it.src), dec(it.map), only !== undefined ? { only } : view);
+  };
+  function select(i) {
+    cur = i;
+    const it = D.grid[i];
+    document.getElementById("subj").textContent = it.subject;
+    document.getElementById("stat").innerHTML = `${it.parts.length} parts · <b>${it.acc}% correct</b> vs ground truth`;
+    chips.innerHTML = "";
+    it.parts.forEach((p, k) => {
+      const c = document.createElement("span");
+      c.className = "chip"; c.tabIndex = 0;
+      c.innerHTML = `<span class="dot" style="background:${col(k + 1)}"></span>${p} <small>${it.counts[p]}</small>`;
+      const on = () => { c.classList.add("on"); draw(k + 1); };
+      const off = () => { c.classList.remove("on"); draw(); };
+      c.addEventListener("mouseenter", on); c.addEventListener("mouseleave", off);
+      c.addEventListener("focus", on); c.addEventListener("blur", off);
+      c.addEventListener("click", () => (c.classList.contains("on") ? off() : on()));
+      chips.appendChild(c);
+    });
+    document.querySelectorAll(".thumb").forEach((t, j) => t.setAttribute("aria-pressed", j === i));
+    draw();
+  }
+  const thumbs = document.getElementById("thumbs");
+  D.grid.forEach((it, i) => {
+    const b = document.createElement("button");
+    b.className = "thumb"; b.type = "button"; b.setAttribute("aria-label", it.subject);
+    const c = document.createElement("canvas"); c.className = "px"; c.width = c.height = 32;
+    b.appendChild(c); thumbs.appendChild(b);
+    loadPixels(it.src).then(d => paint(c, d, null, "orig"));
+    b.addEventListener("click", () => select(i));
+  });
+  document.querySelectorAll(".seg-toggle button").forEach(btn => btn.addEventListener("click", () => {
+    view = btn.dataset.view;
+    document.querySelectorAll(".seg-toggle button").forEach(x => x.setAttribute("aria-pressed", x === btn));
+    draw();
+  }));
+  select(0);
+
+  // ---------- capability tiles ----------
+  const tile = (parent, label) => {
+    const t = document.createElement("div"); t.className = "tile";
+    const c = document.createElement("canvas"); c.className = "px"; c.width = c.height = 32;
+    const l = document.createElement("div"); l.className = "lbl"; l.innerHTML = label;
+    t.append(c, l); parent.appendChild(t); return c;
+  };
+  // layers
+  const H = D.hero, hm = dec(H.map);
+  loadPixels(H.src).then(d => H.parts.forEach((p, k) => {
+    const c = tile(document.getElementById("layers"), `<span class="dot" style="background:${col(k + 1)}"></span> <b>${p}</b>`);
+    const g = c.getContext("2d"), o = g.createImageData(32, 32);
+    for (let i = 0; i < 1024; i++) if (hm[i] === k + 1) o.data.set([d[i * 4], d[i * 4 + 1], d[i * 4 + 2], d[i * 4 + 3]], i * 4);
+    g.putImageData(o, 0, 0);
+  }));
+  // single
+  D.single.forEach(s => {
+    const label = s.count > 0 ? `<b>${s.q}</b> <span class="hit">${s.count} px</span>` : `<b>${s.q}</b> 0 px`;
+    const c = tile(document.getElementById("single"), label);
+    loadPixels(s.src).then(d => paint(c, d, null, { mask: dec(s.mask), dim: s.count > 0 ? 1 : 0 }));
+  });
+  // instances
+  D.inst.forEach(g => {
+    const c = tile(document.getElementById("inst"), `<b>${g.parts.length}</b> masks`);
+    loadPixels(g.src).then(d => paint(c, d, dec(g.map), "parts"));
+  });
+  // clock (drawn at 10x so the angle rays stay sharp)
+  const C = D.clocks[0], cv = document.getElementById("clock"), cg = cv.getContext("2d");
+  loadPixels(C.src).then(d => {
+    const S = 10, hr = dec(C.hour), mn = dec(C.minute);
+    for (let i = 0; i < 1024; i++) {
+      if (!d[i * 4 + 3]) continue;
+      const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2], lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      let o = [r * 0.32 + 9 * 0.68, g * 0.32 + 9 * 0.68, b * 0.32 + 11 * 0.68];
+      if (hr[i]) o = PAL[0].map(v => Math.min(255, v * (0.6 + 0.5 * lum)));
+      if (mn[i]) o = PAL[1].map(v => Math.min(255, v * (0.6 + 0.5 * lum)));
+      cg.fillStyle = `rgb(${o.map(Math.round).join(",")})`;
+      cg.fillRect((i % 32) * S, Math.floor(i / 32) * S, S, S);
+    }
+    const hx = (C.hub[0] + 0.5) * S, hy = (C.hub[1] + 0.5) * S;
+    [[C.ah, C.lh, PAL[0]], [C.am, C.lm, PAL[1]]].forEach(([ang, len, c]) => {
+      const a = ang * Math.PI / 180, L = (len + 0.5) * S * 1.15;
+      cg.strokeStyle = `rgba(${c.join(",")},0.9)`; cg.lineWidth = 2;
+      cg.beginPath(); cg.moveTo(hx, hy); cg.lineTo(hx + Math.sin(a) * L, hy - Math.cos(a) * L); cg.stroke();
+    });
+    cg.strokeStyle = "#f2f2f4"; cg.lineWidth = 2; cg.beginPath(); cg.arc(hx, hy, 6, 0, Math.PI * 2); cg.stroke();
+  });
+  cv.style.imageRendering = "auto";
+  const [hh, mm] = C.read.split(":");
+  document.getElementById("readlines").innerHTML =
+    `<span><span class="dot" style="background:${col(1)}"></span>hour hand ${Math.round(C.ah)}° → ${hh}</span>` +
+    `<span><span class="dot" style="background:${col(2)}"></span>minute hand ${Math.round(C.am)}° → ${mm}</span>`;
+  document.getElementById("readout").textContent = C.read;
+  document.getElementById("truth").textContent = `caption says ${C.truth}`;
+
+  // ---------- copy buttons ----------
+  document.querySelectorAll(".copy").forEach(b => b.addEventListener("click", async () => {
+    const text = b.closest(".code").querySelector("pre").innerText;
+    try { await navigator.clipboard.writeText(text); b.textContent = "Copied"; } catch { b.textContent = "Press Ctrl+C"; }
+    setTimeout(() => (b.textContent = "Copy"), 1400);
+  }));
+})();
+</script>
+</body>
+</html>
