@@ -8,6 +8,7 @@ version = "1.0.0"
 description = "Text-prompted part segmentation for 32x32 pixel art"
 readme = "README.md"
 requires-python = ">=3.9"
+license = {text = "CC0-1.0"}
 dependencies = [
     "torch>=2.1",
     "transformers>=4.40",

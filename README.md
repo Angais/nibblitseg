@@ -104,3 +104,7 @@ docs/              GitHub Pages site
 ```
 
 Training code is not included in this release.
+
+## License
+
+Code and weights are released under [CC0 1.0](LICENSE) (public domain). The SigLIP text encoder it downloads (`google/siglip-base-patch16-224`) is Apache-2.0.
